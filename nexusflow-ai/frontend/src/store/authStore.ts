@@ -9,7 +9,7 @@ interface AuthState {
   setToken: (token: string | null) => void;
   setUser: (user: User | null) => void;
   setWorkspaces: (workspaces: Workspace[]) => void;
-  setActiveWorkspaceId: (id: number) => void;
+  setActiveWorkspaceId: (id: number | null) => void;
   logout: () => void;
 }
 
@@ -27,7 +27,9 @@ export const useAuthStore = create<AuthState>((set) => ({
   setWorkspaces: (workspaces) =>
     set((state) => ({
       workspaces,
-      activeWorkspaceId: state.activeWorkspaceId ?? workspaces[0]?.id ?? null,
+      activeWorkspaceId: workspaces.some((workspace) => workspace.id === state.activeWorkspaceId)
+        ? state.activeWorkspaceId
+        : workspaces[0]?.id ?? null,
     })),
   setActiveWorkspaceId: (id) => set({ activeWorkspaceId: id }),
   logout: () => {

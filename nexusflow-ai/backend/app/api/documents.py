@@ -40,7 +40,11 @@ async def upload_document(
         )
 
     raw_bytes = await file.read()
-    text = extract_text_from_bytes(filename, raw_bytes)
+    try:
+        text = extract_text_from_bytes(filename, raw_bytes)
+    except Exception as exc:
+        await db.rollback()
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Could not read this document") from exc
     if not text:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Could not extract readable text")
 
@@ -68,8 +72,12 @@ async def upload_document(
             )
         )
 
-    await db.commit()
-    await db.refresh(doc)
+    try:
+        await db.commit()
+        await db.refresh(doc)
+    except Exception:
+        await db.rollback()
+        raise
     return doc
 
 

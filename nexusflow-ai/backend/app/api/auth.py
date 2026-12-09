@@ -27,7 +27,11 @@ async def register(payload: UserRegister, db: AsyncSession = Depends(get_db)):
         hashed_password=hash_password(payload.password),
     )
     db.add(user)
-    await db.flush()
+    try:
+        await db.flush()
+    except Exception:
+        await db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already registered") from None
 
     # Auto-provision a default personal workspace
     ws = Workspace(

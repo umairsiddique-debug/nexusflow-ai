@@ -7,14 +7,20 @@ import { AnalyticsOverview } from "../types";
 export const AnalyticsDashboard: React.FC = () => {
   const { token, activeWorkspaceId } = useAuthStore();
   const [data, setData] = useState<AnalyticsOverview | null>(null);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     if (!activeWorkspaceId || !token) return;
+    setData(null);
+    setError("");
+    let cancelled = false;
     apiFetch<AnalyticsOverview>(`/workspaces/${activeWorkspaceId}/analytics`, {}, token)
-      .then(setData)
-      .catch(() => {});
+      .then((result) => { if (!cancelled) setData(result); })
+      .catch((err: Error) => { if (!cancelled) setError(err.message); });
+    return () => { cancelled = true; };
   }, [activeWorkspaceId, token]);
 
+  if (error) return <div role="alert" className="text-sm text-rose-400">{error}</div>;
   if (!data) return <div className="text-sm text-slate-400">Loading workspace metrics...</div>;
 
   const cards = [

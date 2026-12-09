@@ -9,11 +9,19 @@ export const DocumentManager: React.FC = () => {
   const [docs, setDocs] = useState<DocumentItem[]>([]);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
   const loadDocs = async () => {
     if (!activeWorkspaceId || !token) return;
-    const data = await apiFetch<DocumentItem[]>(`/workspaces/${activeWorkspaceId}/documents`, {}, token);
-    setDocs(data);
+    setLoading(true);
+    try {
+      const data = await apiFetch<DocumentItem[]>(`/workspaces/${activeWorkspaceId}/documents`, {}, token);
+      setDocs(data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load documents");
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -40,8 +48,13 @@ export const DocumentManager: React.FC = () => {
 
   const handleDelete = async (id: number) => {
     if (!activeWorkspaceId || !token) return;
-    await apiFetch(`/workspaces/${activeWorkspaceId}/documents/${id}`, { method: "DELETE" }, token);
-    setDocs((prev) => prev.filter((d) => d.id !== id));
+    setError("");
+    try {
+      await apiFetch(`/workspaces/${activeWorkspaceId}/documents/${id}`, { method: "DELETE" }, token);
+      setDocs((prev) => prev.filter((d) => d.id !== id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete document");
+    }
   };
 
   return (
@@ -61,7 +74,8 @@ export const DocumentManager: React.FC = () => {
       {error && <p className="text-xs text-rose-400">{error}</p>}
 
       <div className="grid gap-3">
-        {docs.length === 0 && (
+        {loading && <p className="text-sm text-slate-400">Loading documents...</p>}
+        {!loading && docs.length === 0 && (
           <div className="p-10 text-center border border-dashed border-slate-800 rounded-xl text-slate-500 text-sm">
             No documents indexed yet. Upload your first file to start chatting with citations.
           </div>

@@ -9,12 +9,16 @@ export const ChatPanel: React.FC = () => {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [question, setQuestion] = useState("");
   const [streaming, setStreaming] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
+    setMessages([]);
     if (!activeWorkspaceId || !token) return;
+    let cancelled = false;
     apiFetch<ChatMessage[]>(`/workspaces/${activeWorkspaceId}/chat/history`, {}, token)
-      .then(setMessages)
-      .catch(() => {});
+      .then((history) => { if (!cancelled) setMessages(history); })
+      .catch((err: Error) => { if (!cancelled) setError(err.message); });
+    return () => { cancelled = true; };
   }, [activeWorkspaceId, token]);
 
   const handleSend = async (e: React.FormEvent) => {
@@ -24,8 +28,10 @@ export const ChatPanel: React.FC = () => {
     const q = question.trim();
     setQuestion("");
     setStreaming(true);
+    setError("");
 
     const pending: ChatMessage = { question: q, answer: "", citations: [] };
+    const messageIndex = messages.length;
     setMessages((prev) => [...prev, pending]);
 
     try {
@@ -34,42 +40,53 @@ export const ChatPanel: React.FC = () => {
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ question: q, top_k: 4 }),
       });
+      if (!resp.ok) {
+        const body = await resp.json().catch(() => null);
+        throw new Error(body?.detail || resp.statusText || "Chat request failed");
+      }
 
       const reader = resp.body?.getReader();
       const decoder = new TextDecoder();
-      if (!reader) return;
+      if (!reader) throw new Error("Streaming is not supported by this response");
+      let buffer = "";
 
       while (true) {
         const { done, value } = await reader.read();
-        if (done) break;
-        const lines = decoder.decode(value).split("\n");
+        buffer += decoder.decode(value ?? new Uint8Array(), { stream: !done });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
         for (const line of lines) {
           if (!line.startsWith("data: ")) continue;
-          const payload = JSON.parse(line.slice(6));
+          let payload: { type: string; citations?: ChatMessage["citations"]; token?: string; latency_ms?: number };
+          try { payload = JSON.parse(line.slice(6)); } catch { continue; }
           if (payload.type === "citations") {
             setMessages((prev) => {
               const copy = [...prev];
-              copy[copy.length - 1] = { ...copy[copy.length - 1], citations: payload.citations };
+              copy[messageIndex] = { ...copy[messageIndex], citations: payload.citations ?? [] };
               return copy;
             });
           } else if (payload.type === "token") {
             setMessages((prev) => {
               const copy = [...prev];
               copy[copy.length - 1] = {
-                ...copy[copy.length - 1],
-                answer: copy[copy.length - 1].answer + payload.token,
+                ...copy[messageIndex],
+                answer: copy[messageIndex].answer + (payload.token ?? ""),
               };
               return copy;
             });
           } else if (payload.type === "done") {
             setMessages((prev) => {
               const copy = [...prev];
-              copy[copy.length - 1] = { ...copy[copy.length - 1], latency_ms: payload.latency_ms };
+              copy[messageIndex] = { ...copy[messageIndex], latency_ms: payload.latency_ms };
               return copy;
             });
           }
         }
+        if (done) break;
       }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Chat request failed");
+      setMessages((prev) => prev.filter((_, index) => index !== messageIndex));
     } finally {
       setStreaming(false);
     }
@@ -130,6 +147,7 @@ export const ChatPanel: React.FC = () => {
           Ask
         </button>
       </form>
+      {error && <p role="alert" className="mt-2 text-xs text-rose-400">{error}</p>}
     </div>
   );
 };

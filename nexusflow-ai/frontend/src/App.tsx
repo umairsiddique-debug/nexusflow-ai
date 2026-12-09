@@ -17,15 +17,20 @@ export default function App() {
 
   useEffect(() => {
     if (!token) return;
+    let cancelled = false;
     Promise.all([
       apiFetch<User>("/auth/me", {}, token),
       apiFetch<Workspace[]>("/workspaces", {}, token),
     ])
       .then(([u, ws]) => {
+        if (cancelled) return;
         setUser(u);
         setWorkspaces(ws);
       })
-      .catch(() => logout());
+      .catch(() => {
+        if (!cancelled) logout();
+      });
+    return () => { cancelled = true; };
   }, [token]);
 
   if (!token) return <AuthModal />;
@@ -49,7 +54,7 @@ export default function App() {
             <label className="text-[11px] uppercase tracking-wider text-slate-500 px-2">Workspace</label>
             <select
               value={activeWorkspaceId ?? ""}
-              onChange={(e) => setActiveWorkspaceId(Number(e.target.value))}
+              onChange={(e) => setActiveWorkspaceId(e.target.value ? Number(e.target.value) : null)}
               className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-sm"
             >
               {workspaces.map((w) => (
