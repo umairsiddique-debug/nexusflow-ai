@@ -100,7 +100,7 @@ docker compose up --build
 
 | Service | URL |
 |---|---|
-| Frontend app | http://localhost:3000 |
+| Frontend app | http://localhost:5173 |
 | Backend Swagger docs | http://localhost:8000/docs |
 
 > **Windows (cmd):** use `copy .env.example .env` instead of `cp`.
