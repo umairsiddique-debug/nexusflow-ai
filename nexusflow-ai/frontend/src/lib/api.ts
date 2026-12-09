@@ -15,7 +15,10 @@ export async function apiFetch<T>(
   if (!res.ok) {
     const body = await res.json().catch(() => null);
     const detail = body?.detail;
-    throw new Error(Array.isArray(detail) ? detail.map((item) => item.msg).join("; ") : detail || res.statusText || "API request failed");
+    const message = Array.isArray(detail)
+      ? detail.map((item) => item.msg).join("; ")
+      : typeof detail === "string" ? detail : res.statusText;
+    throw new Error(message || "API request failed");
   }
   if (res.status === 204) return undefined as T;
   return res.json();

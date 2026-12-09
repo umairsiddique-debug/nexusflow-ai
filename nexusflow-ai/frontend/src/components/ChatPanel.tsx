@@ -30,8 +30,8 @@ export const ChatPanel: React.FC = () => {
     setStreaming(true);
     setError("");
 
-    const pending: ChatMessage = { question: q, answer: "", citations: [] };
-    const messageIndex = messages.length;
+    const localId = `pending-${Date.now()}-${Math.random()}`;
+    const pending: ChatMessage = { local_id: localId, question: q, answer: "", citations: [] };
     setMessages((prev) => [...prev, pending]);
 
     try {
@@ -61,24 +61,21 @@ export const ChatPanel: React.FC = () => {
           try { payload = JSON.parse(line.slice(6)); } catch { continue; }
           if (payload.type === "citations") {
             setMessages((prev) => {
-              const copy = [...prev];
-              copy[messageIndex] = { ...copy[messageIndex], citations: payload.citations ?? [] };
-              return copy;
+              return prev.map((message) => message.local_id === localId
+                ? { ...message, citations: payload.citations ?? [] }
+                : message);
             });
           } else if (payload.type === "token") {
             setMessages((prev) => {
-              const copy = [...prev];
-              copy[copy.length - 1] = {
-                ...copy[messageIndex],
-                answer: copy[messageIndex].answer + (payload.token ?? ""),
-              };
-              return copy;
+              return prev.map((message) => message.local_id === localId
+                ? { ...message, answer: message.answer + (payload.token ?? "") }
+                : message);
             });
           } else if (payload.type === "done") {
             setMessages((prev) => {
-              const copy = [...prev];
-              copy[messageIndex] = { ...copy[messageIndex], latency_ms: payload.latency_ms };
-              return copy;
+              return prev.map((message) => message.local_id === localId
+                ? { ...message, latency_ms: payload.latency_ms }
+                : message);
             });
           }
         }
@@ -86,7 +83,7 @@ export const ChatPanel: React.FC = () => {
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Chat request failed");
-      setMessages((prev) => prev.filter((_, index) => index !== messageIndex));
+      setMessages((prev) => prev.filter((message) => message.local_id !== localId));
     } finally {
       setStreaming(false);
     }
@@ -101,7 +98,7 @@ export const ChatPanel: React.FC = () => {
           </div>
         )}
         {messages.map((m, idx) => (
-          <div key={idx} className="space-y-3">
+          <div key={m.local_id ?? m.id ?? idx} className="space-y-3">
             <div className="bg-indigo-600/20 border border-indigo-500/30 rounded-xl p-3.5 text-sm">
               <span className="text-xs uppercase tracking-wider text-indigo-300 block mb-1">You</span>
               {m.question}

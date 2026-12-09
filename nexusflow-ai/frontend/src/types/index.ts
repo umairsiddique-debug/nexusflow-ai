@@ -32,6 +32,7 @@ export interface Citation {
 
 export interface ChatMessage {
   id?: number;
+  local_id?: string;
   question: string;
   answer: string;
   citations: Citation[];
